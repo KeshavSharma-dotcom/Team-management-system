@@ -1,53 +1,86 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
 /* ─────────────────────────────────────────────────
-   DESIGN SYSTEM — CSS Custom Properties
+   DESIGN SYSTEM — CSS Custom Properties (Dark Default)
 ───────────────────────────────────────────────── */
-:root {
+:root,
+[data-theme="dark"] {
     /* Colors */
-    --color-bg:          #060d1b;
-    --color-surface:     #0f172a;
-    --color-surface-2:   #1e293b;
-    --color-border:      rgba(255, 255, 255, 0.08);
-    --color-border-2:    rgba(255, 255, 255, 0.12);
+    --color-bg: #151c33;
+    --color-surface: #0f172a;
+    --color-surface-2: #1e293b;
+    --color-glass: rgba(15, 23, 42, 0.65);
+    --color-input-bg: rgba(0, 0, 0, 0.25);
+    --color-border: rgba(255, 255, 255, 0.08);
+    --color-border-2: rgba(255, 255, 255, 0.14);
 
-    --color-primary:     #6366f1;
-    --color-primary-2:   #818cf8;
-    --color-accent:      #c084fc;
+    --color-primary: #6366f1;
+    --color-primary-2: #818cf8;
+    --color-accent: #c084fc;
 
-    --color-success:     #22c55e;
-    --color-warning:     #f59e0b;
-    --color-danger:      #ef4444;
+    --color-success: #22c55e;
+    --color-warning: #f59e0b;
+    --color-danger: #ef4444;
 
-    --color-text:        #f1f5f9;
-    --color-text-2:      #94a3b8;
-    --color-text-3:      #64748b;
-    --color-text-muted:  #475569;
+    --color-text: #f8fafc;
+    --color-text-2: #94a3b8;
+    --color-text-3: #64748b;
+    --color-text-muted: #475569;
 
     /* Gradients */
-    --gradient-primary:  linear-gradient(135deg, #6366f1, #818cf8);
-    --gradient-purple:   linear-gradient(135deg, #818cf8, #c084fc);
-    --gradient-glow:     radial-gradient(ellipse at center, rgba(99,102,241,0.15) 0%, transparent 70%);
+    --gradient-primary: linear-gradient(135deg, #6366f1, #818cf8);
+    --gradient-purple: linear-gradient(135deg, #818cf8, #c084fc);
+    --gradient-glow: radial-gradient(ellipse at center, rgba(99, 102, 241, 0.15) 0%, transparent 70%);
 
     /* Spacing */
-    --radius-sm:   8px;
-    --radius-md:   14px;
-    --radius-lg:   20px;
-    --radius-xl:   28px;
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 28px;
 
     /* Shadows */
-    --shadow-card:    0 4px 24px rgba(0,0,0,0.3);
-    --shadow-glow:    0 0 40px rgba(99,102,241,0.15);
-    --shadow-elevated: 0 25px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.05);
+    --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.3);
+    --shadow-glow: 0 0 40px rgba(99, 102, 241, 0.15);
+    --shadow-elevated: 0 25px 60px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05);
 
     /* Typography */
     --font-base: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 /* ─────────────────────────────────────────────────
+   LIGHT MODE OVERRIDES
+───────────────────────────────────────────────── */
+[data-theme="light"] {
+    --color-bg: #f1f5f9;
+    --color-surface: #ffffff;
+    --color-surface-2: #e2e8f0;
+    --color-glass: rgba(255, 255, 255, 0.8);
+    --color-input-bg: #f8fafc;
+    --color-border: rgba(15, 23, 42, 0.08);
+    --color-border-2: rgba(15, 23, 42, 0.15);
+
+    --color-primary: #4f46e5;
+    --color-primary-2: #6366f1;
+    --color-accent: #9333ea;
+
+    --color-text: #041729;
+    --color-text-2: #475569;
+    --color-text-3: #64748b;
+    --color-text-muted: #94a3b8;
+
+    --gradient-glow: radial-gradient(ellipse at center, rgba(99, 102, 241, 0.12) 0%, transparent 70%);
+
+    --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.06);
+    --shadow-glow: 0 0 35px rgba(99, 102, 241, 0.12);
+    --shadow-elevated: 0 20px 50px rgba(15, 23, 42, 0.1), 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+/* ─────────────────────────────────────────────────
    RESET & BASE
 ───────────────────────────────────────────────── */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -66,6 +99,7 @@ body {
     -moz-osx-font-smoothing: grayscale;
     line-height: 1.6;
     min-height: 100vh;
+    transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Subtle noise texture overlay */
@@ -79,12 +113,20 @@ body::before {
     opacity: 0.4;
 }
 
-#root { position: relative; z-index: 1; }
+#root {
+    position: relative;
+    z-index: 1;
+}
 
 /* ─────────────────────────────────────────────────
    TYPOGRAPHY
 ───────────────────────────────────────────────── */
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
     font-family: var(--font-base);
     font-weight: 700;
     line-height: 1.2;
@@ -97,20 +139,34 @@ a {
     transition: color 0.2s;
 }
 
-a:hover { color: var(--color-accent); }
+a:hover {
+    color: var(--color-accent);
+}
 
-p { color: var(--color-text-2); }
+p {
+    color: var(--color-text-2);
+}
 
 /* ─────────────────────────────────────────────────
    SCROLLBAR
 ───────────────────────────────────────────────── */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
 ::-webkit-scrollbar-thumb {
     background: rgba(99, 102, 241, 0.3);
     border-radius: 10px;
 }
-::-webkit-scrollbar-thumb:hover { background: rgba(99, 102, 241, 0.5); }
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(99, 102, 241, 0.5);
+}
 
 /* ─────────────────────────────────────────────────
    UTILITY CLASSES
@@ -122,10 +178,12 @@ p { color: var(--color-text-2); }
 }
 
 .glass-card {
-    background: rgba(15, 23, 42, 0.6);
+    background: var(--color-glass);
     backdrop-filter: blur(16px);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 
 .glow-bg {
@@ -140,6 +198,26 @@ p { color: var(--color-text-2); }
     z-index: 0;
 }
 
+.theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary-2);
+    transform: translateY(-1px);
+}
+
 /* Badge system */
 .badge {
     display: inline-flex;
@@ -152,10 +230,29 @@ p { color: var(--color-text-2); }
     text-transform: capitalize;
 }
 
-.badge.public  { background: rgba(34,197,94,0.1);  color: #22c55e; border: 1px solid rgba(34,197,94,0.2); }
-.badge.private { background: rgba(239,68,68,0.1);  color: #ef4444; border: 1px solid rgba(239,68,68,0.2); }
-.badge.hidden  { background: rgba(148,163,184,0.1); color: #94a3b8; border: 1px solid rgba(148,163,184,0.2); }
-.badge.owner   { background: rgba(251,191,36,0.1); color: #fbbf24; border: 1px solid rgba(251,191,36,0.2); }
+.badge.public {
+    background: rgba(34, 197, 94, 0.1);
+    color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.badge.private {
+    background: rgba(239, 68, 68, 0.1);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.badge.hidden {
+    background: rgba(148, 163, 184, 0.1);
+    color: #94a3b8;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.badge.owner {
+    background: rgba(251, 191, 36, 0.1);
+    color: #fbbf24;
+    border: 1px solid rgba(251, 191, 36, 0.2);
+}
 
 /* ─────────────────────────────────────────────────
    LOADERS
@@ -176,28 +273,56 @@ p { color: var(--color-text-2); }
     animation: spin 0.9s linear infinite;
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
 
 /* ─────────────────────────────────────────────────
    ANIMATIONS
 ───────────────────────────────────────────────── */
 @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(16px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes fadeIn {
-    from { opacity: 0; }
-    to   { opacity: 1; }
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
 }
 
 @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50%       { opacity: 0.5; }
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
+    }
 }
 
-.animate-fade-up { animation: fadeUp 0.4s ease both; }
-.animate-fade-in { animation: fadeIn 0.3s ease both; }
+.animate-fade-up {
+    animation: fadeUp 0.4s ease both;
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.3s ease both;
+}
 
 /* ─────────────────────────────────────────────────
    FOCUS VISIBLE (Accessibility)
@@ -207,11 +332,70 @@ p { color: var(--color-text-2); }
     outline-offset: 2px;
 }
 
-button:focus:not(:focus-visible) { outline: none; }
+button:focus:not(:focus-visible) {
+    outline: none;
+}
 
 /* ─────────────────────────────────────────────────
    TOAST OVERRIDES (react-hot-toast)
 ───────────────────────────────────────────────── */
 .react-hot-toast {
     font-family: var(--font-base) !important;
+}
+
+/* ─────────────────────────────────────────────────
+   LIGHT MODE COMPONENT POLISH
+───────────────────────────────────────────────── */
+[data-theme="light"] nav,
+[data-theme="light"] .navbar {
+    background: var(--color-surface) !important;
+    border-bottom: 1px solid var(--color-border) !important;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .navbar a,
+[data-theme="light"] .nav-link {
+    color: var(--color-text-2) !important;
+}
+
+[data-theme="light"] .navbar a.active,
+[data-theme="light"] .nav-link.active {
+    background: rgba(79, 70, 229, 0.1) !important;
+    color: var(--color-primary) !important;
+}
+
+/* Fix invisible "Join Team" secondary button */
+[data-theme="light"] .join-team-btn,
+[data-theme="light"] .btn-secondary {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+    border: 1px solid var(--color-border-2) !important;
+    box-shadow: var(--shadow-card);
+}
+
+[data-theme="light"] .join-team-btn:hover,
+[data-theme="light"] .btn-secondary:hover {
+    border-color: var(--color-primary) !important;
+    color: var(--color-primary) !important;
+}
+
+/* Fix "Search teams..." input */
+[data-theme="light"] input[type="text"],
+[data-theme="light"] input[type="search"],
+[data-theme="light"] .search-input {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+    border: 1px solid var(--color-border-2) !important;
+}
+
+/* Make Team Cards pop cleanly against the #f1f5f9 background */
+[data-theme="light"] .team-card {
+    background: var(--color-surface) !important;
+    border: 1px solid var(--color-border) !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+[data-theme="light"] .team-card:hover {
+    border-color: var(--color-primary-2) !important;
+    box-shadow: var(--shadow-elevated) !important;
 }
