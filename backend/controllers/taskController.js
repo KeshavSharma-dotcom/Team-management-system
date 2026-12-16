@@ -6,27 +6,35 @@ const sendResponse = require("../utils/sendResponse");
 const AppError = require("../utils/AppError");
 
 const createTask = asyncWrapper(async (req, res) => {
-    const { teamId, title, description, dueDate, assignee } = req.body || {};
+    const { teamId, title, description, dueDate, assignedTo, assignee } = req.body || {}
+    const targetAssignee = assignedTo || assignee
 
-    if (!teamId || !title) {
-        throw new AppError("Team ID and task title are required", 400);
+    if (!teamId || !title || !targetAssignee) {
+        throw new AppError("Team ID, task title, and assigned member are required", 400)
     }
 
-    const currentUserId = req.user?.id || req.user?.userId;
+    const currentUserId = req.user?.id || req.user?.userId
     if (!currentUserId) {
-        throw new AppError("Unauthorized action", 401);
+        throw new AppError("Unauthorized action", 401)
     }
 
-    const team = await Team.findById(teamId);
+    const team = req.team || await Team.findById(teamId)
     if (!team) {
-        throw new AppError("Team not found", 404);
+        throw new AppError("Team not found", 404)
     }
 
     const member = team.members.find(
         (m) => m.user.toString() === currentUserId.toString()
-    );
-    if (!member || (member.role !== "owner" && member.role !== "sub-admin")) {
-        throw new AppError("Only owners and sub-admins can create tasks", 403);
+    )
+    if (!member || !["team-admin", "owner"].includes(member.role)) {
+        throw new AppError("Only team-admins can create and assign tasks", 403)
+    }
+
+    const targetIsMember = team.members.some(
+        (m) => m.user.toString() === targetAssignee.toString()
+    )
+    if (!targetIsMember) {
+        throw new AppError("Assigned user must be a member of this team", 400)
     }
 
     const task = await Task.create({
@@ -34,12 +42,16 @@ const createTask = asyncWrapper(async (req, res) => {
         createdBy: currentUserId,
         title: title.toString().trim(),
         description: description ? description.toString().trim() : "",
-        dueDate,
-        assignee
-    });
+        dueDate: dueDate || undefined,
+        assignedTo: targetAssignee,
+        assignee: targetAssignee
+    })
 
-    sendResponse(res, 201, "Task created successfully", task);
-});
+    await task.populate("assignedTo", "name email avatarColor")
+    await task.populate("assignee", "name email avatarColor")
+
+    sendResponse(res, 201, "Task created successfully", task)
+})
 
 const toggleTaskStatus = asyncWrapper(async (req, res) => {
     const { taskId } = req.params;
@@ -70,11 +82,14 @@ const toggleTaskStatus = asyncWrapper(async (req, res) => {
         throw new AppError("You are not a member of this team", 403);
     }
 
-    task.isCompleted = !task.isCompleted;
-    task.status = task.isCompleted ? "Done" : "To Do";
-    task.completedAt = task.isCompleted ? new Date() : undefined;
+    task.isCompleted = !task.isCompleted
+    task.status = task.isCompleted ? "Done" : "To Do"
+    task.completedAt = task.isCompleted ? new Date() : undefined
+    if (!task.assignedTo) {
+        task.assignedTo = task.assignee || task.createdBy || currentUserId
+    }
 
-    await task.save();
+    await task.save()
 
     sendResponse(res, 200, "Task status updated", task);
 });
@@ -140,10 +155,11 @@ const getTeamTasks = asyncWrapper(async (req, res) => {
     const skip = (page - 1) * limit;
 
     const tasks = await Task.find({ team: teamId })
-        .populate("assignee", "name avatarColor")
+        .populate("assignedTo", "name email avatarColor")
+        .populate("assignee", "name email avatarColor")
         .sort("-createdAt")
         .skip(skip)
-        .limit(limit);
+        .limit(limit)
 
     sendResponse(res, 200, "Tasks retrieved", {
         count: tasks.length,
@@ -235,33 +251,107 @@ const updateTask = asyncWrapper(async (req, res) => {
         throw new AppError("Team not found", 404);
     }
 
-    const isMember = team.members.some(
+    const member = team.members.find(
         (m) => m.user.toString() === currentUserId.toString()
-    );
-    if (!isMember) {
-        throw new AppError("You are not a member of this team", 403);
+    )
+    if (!member) {
+        throw new AppError("You are not a member of this team", 403)
     }
 
-    const allowedUpdates = ["status", "assignee", "dueDate", "title", "description"];
+    const isTeamAdmin = ["team-admin", "owner"].includes(member.role)
+    const incomingAssignee = req.body.assignedTo !== undefined ? req.body.assignedTo : req.body.assignee
+
+    if (incomingAssignee !== undefined) {
+        if (!isTeamAdmin) {
+            throw new AppError("Only team-admins can create and assign tasks", 403)
+        }
+        if (!incomingAssignee) {
+            throw new AppError("Assigned member is required", 400)
+        }
+        const targetIsMember = team.members.some(
+            (m) => m.user.toString() === incomingAssignee.toString()
+        )
+        if (!targetIsMember) {
+            throw new AppError("Assigned user must be a member of this team", 400)
+        }
+        task.assignedTo = incomingAssignee
+        task.assignee = incomingAssignee
+    }
+
+    const allowedUpdates = ["status", "dueDate", "title", "description"]
     allowedUpdates.forEach((field) => {
         if (req.body[field] !== undefined) {
-            task[field] = req.body[field];
+            task[field] = req.body[field]
         }
-    });
+    })
 
-    if (task.status === "Done") {
-        task.isCompleted = true;
-        task.completedAt = new Date();
-    } else if (req.body.status) {
-        task.isCompleted = false;
-        task.completedAt = undefined;
+    if (!task.assignedTo) {
+        task.assignedTo = task.assignee || task.createdBy || currentUserId
     }
 
-    await task.save();
-    await task.populate("assignee", "name avatarColor");
+    if (task.status === "Done") {
+        task.isCompleted = true
+        task.completedAt = new Date()
+    } else if (req.body.status) {
+        task.isCompleted = false
+        task.completedAt = undefined
+    }
 
-    sendResponse(res, 200, "Task updated successfully", task);
-});
+    await task.save()
+    await task.populate("assignedTo", "name email avatarColor")
+    await task.populate("assignee", "name email avatarColor")
+
+    sendResponse(res, 200, "Task updated successfully", task)
+})
+
+const assignTask = asyncWrapper(async (req, res) => {
+    const { taskId } = req.params
+    const targetAssignee = req.body?.assignedTo || req.body?.assignee
+
+    if (!taskId) {
+        throw new AppError("Task ID parameter is required", 400)
+    }
+    if (!targetAssignee) {
+        throw new AppError("Assigned member is required", 400)
+    }
+
+    const currentUserId = req.user?.id || req.user?.userId
+    if (!currentUserId) {
+        throw new AppError("Unauthorized action", 401)
+    }
+
+    const task = await Task.findById(taskId)
+    if (!task) {
+        throw new AppError("Task not found", 404)
+    }
+
+    const team = req.team || await Team.findById(task.team)
+    if (!team) {
+        throw new AppError("Team not found", 404)
+    }
+
+    const caller = team.members.find(
+        (m) => m.user.toString() === currentUserId.toString()
+    )
+    if (!caller || !["team-admin", "owner"].includes(caller.role)) {
+        throw new AppError("Only team-admins can create and assign tasks", 403)
+    }
+
+    const targetIsMember = team.members.some(
+        (m) => m.user.toString() === targetAssignee.toString()
+    )
+    if (!targetIsMember) {
+        throw new AppError("Assigned user must be a member of this team", 400)
+    }
+
+    task.assignedTo = targetAssignee
+    task.assignee = targetAssignee
+    await task.save()
+    await task.populate("assignedTo", "name email avatarColor")
+    await task.populate("assignee", "name email avatarColor")
+
+    sendResponse(res, 200, "Task assigned successfully", task)
+})
 
 module.exports = {
     createTask,
@@ -269,5 +359,6 @@ module.exports = {
     addComment,
     getTeamTasks,
     suggestTasks,
-    updateTask
-};
+    updateTask,
+    assignTask
+}

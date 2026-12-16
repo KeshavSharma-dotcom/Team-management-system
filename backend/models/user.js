@@ -65,6 +65,10 @@ const userSchema = new mongoose.Schema({
     otp: { type: String, select: false },
     otpExpiresAt: { type: Date, select: false },
     secondaryOtp: { type: String, select: false },
+    pendingPhone: { type: String, default: "" },
+    isPhoneVerified: { type: Boolean, default: false },
+    phoneOtp: { type: String, select: false },
+    phoneOtpExpiresAt: { type: Date, select: false },
 
     profile: {
         bio: { type: String, default: "" },
@@ -78,8 +82,10 @@ const userSchema = new mongoose.Schema({
             website: { type: String, default: "" }
         }
     },
-    avatarColor: { type: String, default: "#6366f1" }
-}, { timestamps: true });
+    avatarColor: { type: String, default: "#6366f1" },
+    avatarUrl: { type: String, default: "" },
+    bannerUrl: { type: String, default: "" }
+}, { timestamps: true })
 
 userSchema.pre("validate", function () {
     if (this.secondaryEmail === "") {

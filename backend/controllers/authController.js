@@ -10,7 +10,7 @@ const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const generateOtp = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 const register = asyncWrapper(async (req, res) => {
-    const { email, password, name, role } = req.body || {};
+    const { email, password, name } = req.body || {}
 
     if (!email || !password || !name) {
         throw new AppError("Email, password, and name are required", 400);
@@ -23,8 +23,9 @@ const register = asyncWrapper(async (req, res) => {
         throw new AppError("Password must be at least 8 characters long", 400);
     }
 
-    const exists = await User.exists({ email: normalizedEmail });
-    if (exists) {
+    // Check if an account already exists
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser && existingUser.isVerified) {
         throw new AppError("An account with this email already exists", 409);
     }
 
@@ -34,39 +35,54 @@ const register = asyncWrapper(async (req, res) => {
     const otp = generateOtp();
     const otpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
 
-    let user;
-    try {
+    let user
+    const isNewUser = !existingUser
+
+    if (existingUser && !existingUser.isVerified) {
+        // Refresh unverified account so the user isn't permanently locked out
+        existingUser.name = cleanName
+        existingUser.password = password
+        existingUser.role = "member"
+        existingUser.otp = otp
+        existingUser.otpExpiresAt = otpExpiresAt
+        user = await existingUser.save()
+    } else {
         user = await User.create({
             email: normalizedEmail,
             password,
             name: cleanName,
-            role,
+            role: "member",
             otp,
             otpExpiresAt,
             avatarColor,
             isVerified: false
-        });
-    } catch (error) {
-        if (error.code === 11000) {
-            throw new AppError("An account with this email already exists", 409);
-        }
-        throw error;
+        })
     }
 
     try {
         await sendEmail({
             to: normalizedEmail,
-            subject: "Your Team Management OTP",
-            html: `<h2>Team Management</h2><p>Your OTP: <b>${otp}</b></p><p>This code expires in 10 minutes.</p>`
-        });
+            subject: "Your TeamControl Verification Code",
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px;">
+                    <h2 style="color: #6366f1;">TeamControl</h2>
+                    <p>Hi ${cleanName},</p>
+                    <p>Use the following One-Time Password (OTP) to verify your account:</p>
+                    <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 20px; background: #f1f5f9; border-radius: 8px; text-align: center; margin: 20px 0;">
+                        ${otp}
+                    </div>
+                    <p style="color: #64748b; font-size: 14px;">This code expires in 10 minutes. If you didn't request this, ignore this email.</p>
+                </div>
+            `
+        })
     } catch (emailError) {
-        // Output OTP to backend console so registration flow doesn't break during dev
-        console.log(`\n===========================================`);
-        console.log(`Registration OTP for ${normalizedEmail}: ${otp}`);
-        console.log(`===========================================\n`);
+        if (isNewUser) {
+            await User.deleteOne({ _id: user._id, isVerified: false })
+        }
+        throw new AppError(emailError.message || "Could not send verification email. Please try again.", 502)
     }
 
-    sendResponse(res, 201, `OTP sent to ${normalizedEmail}`, { email: normalizedEmail });
+    return sendResponse(res, 201, `OTP sent to ${normalizedEmail}`, { email: normalizedEmail })
 });
 const verifyOtp = asyncWrapper(async (req, res) => {
     const { email, otp } = req.body || {};
@@ -120,24 +136,29 @@ const sendOtpAgain = asyncWrapper(async (req, res) => {
         throw new AppError("Account is already verified", 400);
     }
 
-    const newOtp = generateOtp();
-    const newExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
+    const newOtp = generateOtp()
+    const newExpiry = new Date(Date.now() + OTP_EXPIRY_MS)
 
-    try {
-        await sendEmail({
-            to: normalizedEmail,
-            subject: "Your new OTP — Team Management",
-            html: `<h2>Team Management</h2><p>Your new OTP: <b>${newOtp}</b></p><p>Expires in 10 minutes.</p>`
-        });
-    } catch (emailError) {
-        throw new AppError("Failed to send email. Please try again later.", 500);
-    }
+    await sendEmail({
+        to: normalizedEmail,
+        subject: "Your new OTP — TeamControl",
+        html: `
+            <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #6366f1;">TeamControl</h2>
+                <p>Use the following One-Time Password (OTP) to verify your account:</p>
+                <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 20px; background: #f1f5f9; border-radius: 8px; text-align: center; margin: 20px 0;">
+                    ${newOtp}
+                </div>
+                <p style="color: #64748b; font-size: 14px;">This code expires in 10 minutes.</p>
+            </div>
+        `
+    })
 
-    user.otp = newOtp;
-    user.otpExpiresAt = newExpiry;
-    await user.save();
+    user.otp = newOtp
+    user.otpExpiresAt = newExpiry
+    await user.save()
 
-    sendResponse(res, 200, `OTP resent to ${normalizedEmail}`, { email: normalizedEmail });
+    sendResponse(res, 200, `OTP resent to ${normalizedEmail}`, { email: normalizedEmail })
 });
 
 const login = asyncWrapper(async (req, res) => {
@@ -171,89 +192,109 @@ const login = asyncWrapper(async (req, res) => {
         { userId: user._id, role: user.role, userName: user.name },
         process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_DURATION || "7d" }
-    );
+    )
 
     const userPayload = {
+        _id: user._id,
         id: user._id,
         userId: user._id,
         name: user.name,
         email: user.email,
         role: user.role,
-        avatarColor: user.avatarColor
-    };
+        avatarColor: user.avatarColor,
+        avatarUrl: user.avatarUrl || "",
+        bannerUrl: user.bannerUrl || user.profile?.bannerUrl || ""
+    }
 
-    sendResponse(res, 200, "Login successful", { token, user: userPayload });
+    sendResponse(res, 200, "Login successful", { token, user: userPayload })
 });
 
 const initiateFP = asyncWrapper(async (req, res) => {
-    const { email } = req.body || {};
+    const { email } = req.body || {}
 
     if (!email) {
-        throw new AppError("Email is required", 400);
+        throw new AppError("Email is required", 400)
     }
 
-    const normalizedEmail = email.toString().toLowerCase().trim();
-    const user = await User.findOne({ email: normalizedEmail });
+    const normalizedEmail = email.toString().toLowerCase().trim()
+    const user = await User.findOne({ email: normalizedEmail })
 
     if (!user) {
-        throw new AppError("No account found with this email", 404);
+        throw new AppError("No account found with this email", 404)
     }
 
-    const newOtp = generateOtp();
-    const newExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
+    if (!user.isVerified) {
+        throw new AppError("Please verify your email before resetting your password", 403)
+    }
+
+    const newOtp = generateOtp()
+    const newExpiry = new Date(Date.now() + OTP_EXPIRY_MS)
+
+    user.otp = newOtp
+    user.otpExpiresAt = newExpiry
+    await user.save()
 
     try {
         await sendEmail({
             to: normalizedEmail,
-            subject: "Password Reset OTP — Team Management",
-            html: `<h2>Password Reset</h2><p>Your OTP: <b>${newOtp}</b></p><p>Expires in 10 minutes.</p>`
-        });
+            subject: "Password Reset OTP — TeamControl",
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px;">
+                    <h2 style="color: #6366f1;">Password Reset</h2>
+                    <p>Hi ${user.name},</p>
+                    <p>Use the OTP below to reset your TeamControl password:</p>
+                    <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 20px; background: #f1f5f9; border-radius: 8px; text-align: center; margin: 20px 0;">
+                        ${newOtp}
+                    </div>
+                    <p style="color: #64748b; font-size: 14px;">This code expires in 10 minutes. If you didn't request this, ignore this email.</p>
+                </div>
+            `
+        })
     } catch (emailError) {
-        throw new AppError("Failed to send password reset email. Please try again later.", 500);
+        user.otp = undefined
+        user.otpExpiresAt = undefined
+        await user.save()
+        throw new AppError(emailError.message || "Failed to send password reset email. Please try again later.", 502)
     }
 
-    user.otp = newOtp;
-    user.otpExpiresAt = newExpiry;
-    await user.save();
-
-    sendResponse(res, 200, `Reset OTP sent to ${normalizedEmail}`, { email: normalizedEmail });
-});
+    sendResponse(res, 200, `Reset OTP sent to ${normalizedEmail}`, { email: normalizedEmail })
+})
 
 const resetPas = asyncWrapper(async (req, res) => {
-    const { email, otp, password, newPassword } = req.body || {};
-    const targetPassword = newPassword || password;
+    const { email, otp, password, newPassword } = req.body || {}
+    const targetPassword = newPassword || password
 
     if (!email || !otp || !targetPassword) {
-        throw new AppError("Email, OTP, and new password are required", 400);
+        throw new AppError("Email, OTP, and new password are required", 400)
     }
 
     if (targetPassword.toString().length < 8) {
-        throw new AppError("Password must be at least 8 characters long", 400);
+        throw new AppError("Password must be at least 8 characters long", 400)
     }
 
-    const normalizedEmail = email.toString().toLowerCase().trim();
-    const cleanOtp = otp.toString().trim();
+    const normalizedEmail = email.toString().toLowerCase().trim()
+    const cleanOtp = otp.toString().trim()
 
-    const user = await User.findOne({ email: normalizedEmail }).select("+otp +otpExpiresAt");
+    const user = await User.findOne({ email: normalizedEmail }).select("+otp +otpExpiresAt")
     if (!user) {
-        throw new AppError("User not found", 404);
+        throw new AppError("User not found", 404)
     }
 
     if (!user.otp || user.otp !== cleanOtp) {
-        throw new AppError("Invalid OTP", 400);
+        throw new AppError("Invalid OTP", 400)
     }
 
-    if (!user.otpExpiresAt || user.otpExpiresAt.getTime() < Date.now()) {
-        throw new AppError("OTP has expired. Please request a new one.", 400);
+    if (!user.otpExpiresAt || user.otpExpiresAt.getTime() <= Date.now()) {
+        throw new AppError("OTP has expired. Please request a new one.", 400)
     }
 
-    user.password = targetPassword.toString();
-    user.otp = undefined;
-    user.otpExpiresAt = undefined;
-    await user.save();
+    user.password = targetPassword.toString()
+    user.otp = undefined
+    user.otpExpiresAt = undefined
+    await user.save()
 
-    sendResponse(res, 200, "Password reset successfully");
-});
+    sendResponse(res, 200, "Password reset successfully")
+})
 
 module.exports = {
     register,

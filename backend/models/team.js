@@ -50,7 +50,7 @@ const teamSchema = mongoose.Schema({
     members: [{
         _id: false,
         user: { type: mongoose.Types.ObjectId, ref: "User", required: true, index: true },
-        role: { type: String, enum: ["owner", "sub-admin", "member"], default: "member" },
+        role: { type: String, enum: ["owner", "team-admin", "sub-admin", "member"], default: "member" },
         joinedAt: {
             type: Date,
             default: Date.now 

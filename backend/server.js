@@ -1,6 +1,8 @@
-const express = require("express");
-const logger = require("./utils/logger");
-require("dotenv").config();
+require("dotenv").config()
+const express = require("express")
+const path = require("path")
+const fs = require("fs")
+const logger = require("./utils/logger")
 
 const appConfig = require("./config/appConfig");
 const connectDB = require("./config/db");
@@ -18,6 +20,7 @@ const AuthRoute = require("./routes/authRoutes");
 const teamRoutes = require("./routes/teamRoutes");
 const taskRoutes = require("./routes/taskRoutes");
 const userRoutes = require("./routes/userRoutes");
+const adminRoutes = require("./routes/adminRoutes")
 
 const port = appConfig?.server?.port || process.env.PORT || 5000;
 
@@ -32,8 +35,14 @@ process.on("unhandledRejection", (reason, promise) => {
 
 connectDB();
 
-app.use(helmet());
-app.use(compression());
+const uploadsProfilesDir = path.join(__dirname, "uploads", "profiles")
+fs.mkdirSync(uploadsProfilesDir, { recursive: true })
+
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" }
+}))
+app.use(compression())
+app.use("/uploads", express.static(path.join(__dirname, "uploads")))
 
 if (process.env.NODE_ENV === "development") {
     app.use(morgan("dev"));
@@ -80,6 +89,7 @@ app.use("/api/v1/auth", authLimiter, AuthRoute);
 app.use("/api/v1/teams", generalLimiter, teamRoutes);
 app.use("/api/v1/tasks", generalLimiter, taskRoutes);
 app.use("/api/v1/user", generalLimiter, userRoutes);
+app.use("/api/v1/admin", generalLimiter, adminRoutes)
 
 app.use(notFound);
 app.use(errorHandler);

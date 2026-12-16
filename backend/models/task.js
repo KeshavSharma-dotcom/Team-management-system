@@ -10,6 +10,7 @@ const taskSchema = new mongoose.Schema({
         default: 'To Do',
         index: true
     },
+    assignedTo: { type: mongoose.Types.ObjectId, ref: "User", required: true, index: true },
     assignee: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     isCompleted: { type: Boolean, default: false, index: true },
     startDate: {
